@@ -91,14 +91,16 @@ html { scroll-behavior: smooth; }
 /* the text links in the top-right corner of the band */
 .top-links {
   display: flex;
+  flex-wrap: wrap;              /* go onto a second row when there isn't room */
   justify-content: flex-end;
-  gap: 32px;
+  align-items: flex-start;      /* don't stretch links to the tallest one (keeps each underline under its own text) */
+  gap: 10px 32px;
   font-size: 18px;
   margin-bottom: 20px;
 }
 
 /* crayon underlines on the top-right links (same colours as the section headings) */
-.top-links a.crayon { position: relative; isolation: isolate; }
+.top-links a.crayon { position: relative; isolation: isolate; white-space: nowrap; }
 .top-links a.crayon::before {
   content: "";
   position: absolute;
