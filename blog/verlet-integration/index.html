@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Template for every blog post. Edit it here, then run: python3 blog/build.py -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Beauty of Verlet Integration — Jaikaran Singh</title>
+  <meta name="description" content="How Verlet integration simulates physics with points and constraints, building up to a smooth ragdoll and cloth made entirely from GUI elements.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../blog.css">
+  <link rel="icon" href="../../images/favicon.svg" type="image/svg+xml">
+  
+</head>
+<body>
+  <header class="post-band">
+    <div class="post-band-inner">
+      <a class="back" href="../../index.html#blog">&larr; Jaikaran Singh</a>
+      <h1>The Beauty of Verlet Integration</h1>
+      <p class="post-subtitle">How I created a smooth Ragdoll, with nothing but Guis</p>
+      <p class="post-meta">Jaikaran Singh &middot; September 2021 &middot; 15 min read</p>
+    </div>
+  </header>
+
+  <main class="post-body">
+    
+    <h2 id="overview">Overview</h2>
+<p>One of fanciest if not the most optimal way of simulating physics in physics engines, computer graphics and games is the Verlet Integration. One of the famous 2D Physics engine that goes by the name of <a href="https://box2d.org/" target="_blank" rel="noopener">Box2D</a> uses this integration. Another physics engine that run in the browser, for example <a href="http://brm.io/matter-js/" target="_blank" rel="noopener">matter.js</a> also uses this magical way of smooth physics simulations.</p>
+<p><img loading="lazy" src="e10d034c2caff9088243b0bc17cddb016e0e8a3f-cc06ce.gif" alt="physics" /></p>
+<p>If you want to learn more about verlet integration, want to make smooth physics simulations using guis or are just curious, then this article is an engrossing adventure for you.</p>
+<p>Now to the jewel of this article. <strong>What is verlet integration?</strong> Verlet is a set of mathematical algorithms used to integrate physics in terms of Newton's laws of motion. It is mostly used in Computer Graphics and Game Development. It lies around points connected with line segment and realistic motion. We'll look into the algorithms in a moment, but first I'd like to share why I am making this topic. After all, Roblox isn't made for 2D games that consist of only UI elements, and that's the reason I have written this for you, to give you sort of an idea and an overlook of how you can simulate physics in roblox using merely guis! @EgoMoose has written <a href="https://drive.google.com/file/d/0B8NceKcllVYrXzhlaDFWdHp5YTg/view?resourcekey=0-oKq1itaKAZCvP7sZRWVopg" target="_blank" rel="noopener">a beautiful article</a> for Verlet Integration inclined towards 3D objects, so be sure to check that out if you are more into 3D Verlet Integration than 2D.</p>
+<p>I will be covering the fundamentals as well as how I created this ragdoll using only guis and verlet integration:</p>
+<p><img loading="lazy" src="134695238-a2c85353-c377-4ba6-aebe-dead59-2f89c0.gif" alt="RgPPBoeTRG (online-video-cutter com)" /></p>
+<hr/>
+<h2 id="creating-attachments---points">Creating Attachments - Points</h2>
+<p>Verlet Integration can be used to create cloth simulations, ragdolls, ropes, swings, rigid bodies and other such physics simulations.</p>
+<p>Before diving into how it works and how to code something like this, you must have knowledge about Vectors, Vector math operations, knowledge about basic geometrical and physical terms/quantities.</p>
+<p>To begin with Verlet Integration, it is important to know how it works.</p>
+<p>Verlet integration works on the basis of points that act as attachments and joints for different line segments. These line segments connect different points to keep uniform distance between two points even when in motion. The beauty of verlet is such that these points and segments can be used to create realistic cloth, rope, ragdolls and other physics simulations.</p>
+<p>We can use verlet integration to create custom physics engines.</p>
+<p><img loading="lazy" src="cloth-4ef78a.gif" alt="cloth" /></p>
+<hr/>
+<p>Now onto the fundamantals. How do we create these points and line segments? How do we connect them?</p>
+<p>The answer to all these questions are fairly easy to understand and to apply to your code. Note that we'll be using guis for the rest of this tutorial. Using simple object oriented programming, we can create a Point class.</p>
+<pre class="code"><code><span class="kd">local</span><span class="w"> </span><span class="nv">Point</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Point</span><span class="p">.</span><span class="py">__index</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Point</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Point</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">posX</span><span class="p">,</span><span class="w"> </span><span class="nv">posY</span><span class="p">,</span><span class="w"> </span><span class="nv">visible</span><span class="p">)</span>
+<span class="w">    </span><span class="c1">-- creating the UI element for debugging/visualization processes.</span>
+
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">ellipse</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Instance</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="s2">&quot;Frame&quot;</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">ellipse</span><span class="p">.</span><span class="py">Size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">UDim2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">5</span><span class="p">)</span><span class="w"> </span><span class="c1">-- circle of diameter 5</span>
+<span class="w">    </span><span class="nv">ellipse</span><span class="p">.</span><span class="py">Position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">UDim2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">posX</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">posY</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">ellipse</span><span class="p">.</span><span class="py">BackgoundColor3</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Color3</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="c1">-- green</span>
+<span class="w">    </span><span class="nv">ellipse</span><span class="p">.</span><span class="py">Visible</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">visible</span><span class="w"> </span>
+<span class="w">	</span><span class="nv">ellipse</span><span class="p">.</span><span class="py">Parent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">canvas</span><span class="w"> </span><span class="c1">-- canvas aka frame that will hold this ellipse</span>
+<span class="w">	</span>
+<span class="w">    </span><span class="c1">-- metatable</span>
+
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">self</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">setmetatable</span><span class="p">({</span>
+<span class="w">		</span><span class="nv">frame</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">ellipse</span><span class="p">,</span><span class="w"> </span><span class="c1">-- our UI element</span>
+<span class="w">		</span><span class="nv">oldPos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">posX</span><span class="p">,</span><span class="w"> </span><span class="nv">posY</span><span class="p">),</span><span class="w"> </span><span class="c1">-- previous position (Starts with initial position)</span>
+<span class="w">		</span><span class="nv">pos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">posX</span><span class="p">,</span><span class="w"> </span><span class="nv">posY</span><span class="p">),</span><span class="w"> </span><span class="c1">-- current position</span>
+<span class="w">		</span><span class="nv">forces</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">),</span><span class="w"> </span><span class="c1">-- forces to be applied to the UI element.</span>
+<span class="w">		</span><span class="nv">stiff</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="c1">-- should it not move?</span>
+<span class="w">	</span><span class="p">},</span><span class="w"> </span><span class="nv">Point</span><span class="p">)</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kr">return</span><span class="w"> </span><span class="nv">self</span><span class="w"> </span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Point</span><span class="p">:</span><span class="nf">ApplyForce</span><span class="p">(</span><span class="nv">force</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">self</span><span class="p">.</span><span class="py">forces</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nv">force</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Point</span>
+</code></pre>
+
+<p>Previous position and current position are two important vector quantities that we will be using in this tutorial. Previous position would store the position right before movement forces are applied to the point, and the current position changes as we move the point.</p>
+<p>We won't be moving line segments, but only points. Naturally, line segments joining these points will appear as if the segments are moving.</p>
+<p>The ApplyForce function is used to apply forces to the UI element, mainly the gravitational force.</p>
+<p>Now to simulate this point to be attracted by the ground to simulate a gravitational pull and to apply frictional forces, we can create another function.</p>
+<pre class="code"><code><span class="kr">function</span><span class="w"> </span><span class="nc">Point</span><span class="p">:</span><span class="nf">Simulate</span><span class="p">()</span>
+<span class="w">	</span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">stiff</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">		</span><span class="kd">local</span><span class="w"> </span><span class="nv">gravity</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mf">.1</span><span class="p">)</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">:</span><span class="nf">ApplyForce</span><span class="p">(</span><span class="nv">gravity</span><span class="p">)</span><span class="w"> </span><span class="c1">-- apply gravitional force</span>
+<span class="w">		</span>
+<span class="w">		</span><span class="kd">local</span><span class="w"> </span><span class="nv">velocity</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span>
+<span class="w">		</span><span class="nv">velocity</span><span class="w"> </span><span class="o">-=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span>
+<span class="w">		</span><span class="nv">velocity</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">forces</span><span class="w">  </span>
+<span class="w">		</span>
+<span class="w">		</span><span class="kd">local</span><span class="w"> </span><span class="nv">friction</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">.99</span>
+<span class="w">		</span><span class="nv">velocity</span><span class="w"> </span><span class="o">*=</span><span class="w"> </span><span class="nv">friction</span><span class="w"> </span><span class="c1">-- apply frictional force to the velocity</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="c1">-- set old position before moving the ui element</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nv">velocity</span><span class="w"> </span><span class="c1">-- finally moving the ui element</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">forces</span><span class="w"> </span><span class="o">*=</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="c1">-- setting forces back to 0 to prevent infinite movement</span>
+<span class="w">	</span><span class="kr">else</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span>
+<span class="w">	</span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>We have a simulation function, but when running what we have till now, you'll notice the point just falls down infinitely.</p>
+<p>To prevent this from happening, we'll create another function that checks if the point goes past the borders of the screen, if it does, it brings the point back inside and applies a bounce force to it to simulate smooth collisions</p>
+<pre class="code"><code><span class="kd">local</span><span class="w"> </span><span class="nv">height</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">workspace</span><span class="p">.</span><span class="py">CurrentCamera</span><span class="p">.</span><span class="py">ViewportSize</span><span class="p">.</span><span class="py">Y</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">width</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">workspace</span><span class="p">.</span><span class="py">CurrentCamera</span><span class="p">.</span><span class="py">ViewportSize</span><span class="p">.</span><span class="py">X</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">bounce</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">.8</span><span class="w"> </span><span class="c1">-- bounce force damp value between 0 and 1</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Point</span><span class="p">:</span><span class="nf">KeepInCanvas</span><span class="p">()</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">vx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="p">.</span><span class="py">x</span><span class="p">;</span><span class="w"> </span><span class="c1">-- velocity.x</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">vy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="p">.</span><span class="py">y</span><span class="p">;</span><span class="w"> </span><span class="c1">-- velocity.y</span>
+<span class="w">		</span>
+<span class="w">	</span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="nv">height</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="c1">-- if it crosses the bottom edge</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">height</span><span class="p">)</span><span class="w"> </span><span class="c1">-- adjust position </span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">vy</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">bounce</span><span class="p">)</span><span class="w"> </span><span class="c1">-- apply bounce force</span>
+<span class="w">	</span><span class="kr">elseif</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="c1">-- if it crosses the top edge</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">vy</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">bounce</span><span class="p">)</span>
+<span class="w">	</span><span class="kr">end</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="c1">-- if it crosses the left edge</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="w"> </span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">vx</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">bounce</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="p">.</span><span class="py">y</span><span class="p">)</span>
+<span class="w">	</span><span class="kr">elseif</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="nv">width</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="c1">-- if it crosses the right edge</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">width</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="w"> </span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">vx</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">bounce</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">oldPos</span><span class="p">.</span><span class="py">y</span><span class="p">)</span>
+<span class="w">	</span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>Cool we have everything setup. Now to render this point every frame, we'll run a function every RenderStepped, which does nothing but sets the UI element's position to <code>self.pos</code> and run the KeepInCanvas function!</p>
+<pre class="code"><code><span class="kr">function</span><span class="w"> </span><span class="nc">Point</span><span class="p">:</span><span class="nf">Draw</span><span class="p">()</span>
+<span class="w">	</span><span class="nv">self</span><span class="p">.</span><span class="py">frame</span><span class="p">.</span><span class="py">Position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">UDim2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="w"> </span><span class="c1">-- this is optional and only for debugging purposes.</span>
+<span class="w">	</span><span class="nv">self</span><span class="p">:</span><span class="nf">KeepInCanvas</span><span class="p">()</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>Note, that rendering points isn't needed at all as it may give rise to performance issues, I like to use it for debugging processes only.</p>
+<hr/>
+<h2 id="creating-segments">Creating Segments</h2>
+<p>We just created points. So.. Why not connect these points with segments to form polygons? To do this, we'll create another class! The constructor takes in a few arguments. The first 2 being point 1 and point 2. The segment will be connected to these 2 points</p>
+<pre class="code"><code><span class="kd">local</span><span class="w"> </span><span class="nv">Segment</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Segment</span><span class="p">.</span><span class="py">__index</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Segment</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Segment</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">p1</span><span class="p">,</span><span class="w"> </span><span class="nv">p2</span><span class="p">,</span><span class="w"> </span><span class="nv">visible</span><span class="p">,</span><span class="w"> </span><span class="nv">th</span><span class="p">)</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">self</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">setmetatable</span><span class="p">({</span>
+<span class="w">		</span><span class="nv">frame</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">line</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">canvas</span><span class="p">,</span><span class="w"> </span><span class="nv">th</span><span class="p">),</span><span class="w"> </span><span class="c1">-- line segment&#39;s UI element</span>
+<span class="w">		</span><span class="nv">point1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">p1</span><span class="p">,</span>
+<span class="w">		</span><span class="nv">point2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">p2</span><span class="p">,</span><span class="w"> </span>
+<span class="w">		</span><span class="nv">length</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">p2</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">p1</span><span class="p">.</span><span class="py">pos</span><span class="p">).</span><span class="nv">magnitude</span><span class="p">,</span><span class="w"> </span><span class="c1">-- minimum length possible</span>
+<span class="w">		</span><span class="nv">visible</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">visible</span><span class="p">,</span><span class="w"> </span>
+<span class="w">		</span><span class="nv">th</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">th</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="c1">-- thickness</span>
+<span class="w">	</span><span class="p">},</span><span class="w"> </span><span class="nv">Segment</span><span class="p">)</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kr">return</span><span class="w"> </span><span class="nv">self</span><span class="w">	</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Segment</span>
+</code></pre>
+
+<p>You might have noticed the <code>line()</code> function that I wrote there. That function will be used to render the line segment on the screen.</p>
+<p>The math behind it, is fairly simple. Just find the angle between the two points, then, rotate and position the frame correctly!</p>
+<pre class="code"><code><span class="kd">local</span><span class="w"> </span><span class="kr">function</span><span class="w"> </span><span class="nf">draw</span><span class="p">(</span><span class="nv">hyp</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">,</span><span class="w"> </span><span class="nv">thickness</span><span class="p">,</span><span class="w"> </span><span class="nv">parent</span><span class="p">,</span><span class="w"> </span><span class="nv">l</span><span class="p">)</span><span class="w"> </span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">line</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">l</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nv">Instance</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="s2">&quot;Frame&quot;</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">Name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;line&quot;</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">AnchorPoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(.</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mf">.5</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">Size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">UDim2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">hyp</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">thickness</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">BackgroundColor3</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Color3</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="mi">1</span><span class="p">,</span><span class="mi">1</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">BorderSizePixel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">Position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">UDim2</span><span class="p">.</span><span class="nf">fromOffset</span><span class="p">(</span><span class="nv">origin</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">.</span><span class="py">y</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">ZIndex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">Parent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">parent</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kr">return</span><span class="w"> </span><span class="nv">line</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nf">line</span><span class="p">(</span><span class="nv">originx</span><span class="p">,</span><span class="w"> </span><span class="nv">originy</span><span class="p">,</span><span class="w"> </span><span class="nv">endpointx</span><span class="p">,</span><span class="w"> </span><span class="nv">endpointy</span><span class="p">,</span><span class="w"> </span><span class="nv">parent</span><span class="p">,</span><span class="w"> </span><span class="nv">thickness</span><span class="p">,</span><span class="w"> </span><span class="nv">lineToUpdate</span><span class="p">)</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">origin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="nv">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">originx</span><span class="p">,</span>
+<span class="w">		</span><span class="nv">y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">originy</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">endpoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="nv">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">endpointx</span><span class="p">,</span>
+<span class="w">		</span><span class="nv">y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">endpointy</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">adj</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">endpoint</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">origin</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">.</span><span class="py">y</span><span class="p">)).</span><span class="nv">magnitude</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">opp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">endpoint</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">endpoint</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">endpoint</span><span class="p">.</span><span class="py">y</span><span class="p">)).</span><span class="nv">magnitude</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">hyp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">math.sqrt</span><span class="p">(</span><span class="nv">adj</span><span class="o">^</span><span class="mi">2</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">opp</span><span class="o">^</span><span class="mi">2</span><span class="p">)</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">line</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">lineToUpdate</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nf">draw</span><span class="p">(</span><span class="nv">hyp</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">,</span><span class="w"> </span><span class="nv">thickness</span><span class="p">,</span><span class="w"> </span><span class="nv">parent</span><span class="p">,</span><span class="w"> </span><span class="nv">lineToUpdate</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nf">draw</span><span class="p">(</span><span class="nv">hyp</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">,</span><span class="w"> </span><span class="nv">thickness</span><span class="p">,</span><span class="w"> </span><span class="nv">parent</span><span class="p">)</span><span class="w">		</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">mid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Vector2</span><span class="p">.</span><span class="nf">new</span><span class="p">((</span><span class="nv">origin</span><span class="p">.</span><span class="py">x</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">endpoint</span><span class="p">.</span><span class="py">x</span><span class="p">)</span><span class="o">/</span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nv">origin</span><span class="p">.</span><span class="py">y</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">endpoint</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="o">/</span><span class="mi">2</span><span class="p">)</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">theta</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">math.atan2</span><span class="p">(</span><span class="nv">origin</span><span class="p">.</span><span class="py">y</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">endpoint</span><span class="p">.</span><span class="py">y</span><span class="p">,</span><span class="w"> </span><span class="nv">origin</span><span class="p">.</span><span class="py">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">endpoint</span><span class="p">.</span><span class="py">x</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">theta</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="nb">math.pi</span>
+<span class="w">	</span><span class="nv">theta</span><span class="w"> </span><span class="o">*=</span><span class="w"> </span><span class="mi">180</span>
+<span class="w">		</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">Position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">UDim2</span><span class="p">.</span><span class="nf">fromOffset</span><span class="p">(</span><span class="nv">mid</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">mid</span><span class="p">.</span><span class="py">y</span><span class="p">)</span>
+<span class="w">	</span><span class="nv">line</span><span class="p">.</span><span class="py">Rotation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">theta</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kr">return</span><span class="w"> </span><span class="nv">line</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>We'll mostly use this in our code. origin and endpoint parameters will be the two points which the line segment will be connected to. The lineToUpdate parameter is the frame, and we are just updating the position and rotation of the frame. This method is basically reusing frames that we initialized and updating them accordingly.</p>
+<p>To Render this UI element every frame, we do the same thing we did for Points, but use the line() function!</p>
+<pre class="code"><code><span class="kr">function</span><span class="w"> </span><span class="nc">Segment</span><span class="p">:</span><span class="nf">Draw</span><span class="p">()</span>
+<span class="w">	</span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">visible</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="c1">-- if visible, create a line!</span>
+<span class="w">		</span><span class="nf">line</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">point1</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point1</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point2</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point2</span><span class="p">.</span><span class="py">pos</span><span class="p">.</span><span class="py">y</span><span class="p">,</span><span class="w"> </span><span class="nv">script</span><span class="p">.</span><span class="py">Parent</span><span class="p">.</span><span class="py">Parent</span><span class="p">.</span><span class="py">Canvas</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">th</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">frame</span><span class="p">)</span>
+<span class="w">	</span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>This function reuses <code>self.frame</code> and updates the UI element!</p>
+<p>But, as our points move, we should keep a constant distance between the points! So we'll create another function that does this job.</p>
+<pre class="code"><code><span class="kr">function</span><span class="w"> </span><span class="nc">Segment</span><span class="p">:</span><span class="nf">Simulate</span><span class="p">()</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">currentLength</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">point2</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point1</span><span class="p">.</span><span class="py">pos</span><span class="p">).</span><span class="nv">magnitude</span><span class="w"> </span><span class="c1">-- length of the segment</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">lengthDifference</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">length</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">currentLength</span><span class="w"> </span><span class="c1">-- difference of minimum length and currentlength</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">offsetPercent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">lengthDifference</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nv">currentLength</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="c1">-- offset</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">direction</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point2</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span>
+<span class="w">	</span><span class="nv">direction</span><span class="w"> </span><span class="o">-=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point1</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span>
+<span class="w">	</span><span class="nv">direction</span><span class="w"> </span><span class="o">*=</span><span class="w"> </span><span class="nv">offsetPercent</span><span class="w"> </span><span class="c1">-- direction to pull the point back to maintain constant length</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point1</span><span class="p">.</span><span class="py">stiff</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">point1</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">-=</span><span class="w"> </span><span class="nv">direction</span><span class="w"> </span><span class="c1">-- updating point&#39;s position</span>
+<span class="w">	</span><span class="kr">end</span>
+<span class="w">	</span>
+<span class="w">	</span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">point2</span><span class="p">.</span><span class="py">stiff</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">		</span><span class="nv">self</span><span class="p">.</span><span class="py">point2</span><span class="p">.</span><span class="py">pos</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nv">direction</span><span class="w"> </span><span class="c1">-- updating point&#39;s position</span>
+<span class="w">	</span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>We have our attachments and segments ready to render now! So lets try making a Box that moves according to your mouse location and bounces off the edges!</p>
+<h2 id="making-a-bouncy-box">Making a bouncy box</h2>
+<p>We'll now use our Points and Segments to create a Box that clings to your cursor when you hold it and bounces off the edges! In this part of the tutorial, we'll create something the following:</p>
+<p><video src="134695653-dcf0972c-ebc5-4c8c-b5c4-46567a-021280.mp4" controls muted loop playsinline preload="metadata"></video></p>
+<p>This is nothing but 4 points connected with line segments :wink:</p>
+<p>Sooo, lets start with initialization of how our box would look! Here, we'll store the segments and points in a table. We'll keep the points visible for visualization.</p>
+<pre class="code"><code><span class="kd">local</span><span class="w"> </span><span class="nv">Segment</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">require</span><span class="p">(</span><span class="nv">path</span><span class="p">.</span><span class="py">to</span><span class="p">.</span><span class="py">module</span><span class="p">)</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Point</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">require</span><span class="p">(</span><span class="nv">path</span><span class="p">.</span><span class="py">to</span><span class="p">.</span><span class="py">module</span><span class="p">)</span>
+
+<span class="kd">local</span><span class="w"> </span><span class="nv">points</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">segments</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nf">Setup</span><span class="p">()</span>
+<span class="w">   </span><span class="c1">-- four corners of the box</span>
+<span class="w"> </span>
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">topLeft</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Point</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">300</span><span class="p">,</span><span class="w"> </span><span class="mi">300</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">topRight</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Point</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">350</span><span class="p">,</span><span class="w"> </span><span class="mi">300</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">bottomLeft</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Point</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">300</span><span class="p">,</span><span class="w"> </span><span class="mi">350</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">bottomRight</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Point</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">350</span><span class="p">,</span><span class="w"> </span><span class="mi">350</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">   </span>
+<span class="w">   </span><span class="nv">points</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">topLeft</span><span class="p">,</span><span class="w"> </span><span class="nv">topRight</span><span class="p">,</span><span class="w"> </span><span class="nv">bottomLeft</span><span class="p">,</span><span class="w"> </span><span class="nv">bottomRight</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span>
+<span class="w">   </span><span class="c1">-- segments of the box</span>
+
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">leftEdge</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Segment</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">topLeft</span><span class="p">,</span><span class="w"> </span><span class="nv">bottomLeft</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">topEdge</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Segment</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">topLeft</span><span class="p">,</span><span class="w"> </span><span class="nv">topRight</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">rightEdge</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Segment</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">topRight</span><span class="p">,</span><span class="w"> </span><span class="nv">bottomRight</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">   </span><span class="kd">local</span><span class="w"> </span><span class="nv">bottomEdge</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Segment</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">bottomLeft</span><span class="p">,</span><span class="w"> </span><span class="nv">bottomRight</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="kr">end</span>
+
+<span class="nf">Setup</span><span class="p">()</span>
+</code></pre>
+
+<p>When, we'll make these points movable, you'll notice the box will just collapse. To prevent this from happening, we'll join the Top left corner with the bottom right. This line segment is a &quot;Support Beam&quot; and gives the box durability to not collapse. You can make it invisible, but for debugging processes we'll render it.</p>
+<pre class="code"><code><span class="kd">local</span><span class="w"> </span><span class="nv">support</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">Segment</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="nv">topLeft</span><span class="p">,</span><span class="w"> </span><span class="nv">bottomRight</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+</code></pre>
+
+<p>Lets run this, And...</p>
+<p><img loading="lazy" src="134695706-9ebadc4c-3da9-4201-b2ce-e53a77-b26d24.png" alt="image" /></p>
+<p>Hmm? There's nothing on the screen? You'll notice that we never really rendered the elements using :Draw(), so the points and segments remain at their initial position which in our case was 0, 0!</p>
+<p>So lets render these points and lines every frame!</p>
+<pre class="code"><code><span class="kr">function</span><span class="w"> </span><span class="nf">Render</span><span class="p">()</span>
+<span class="w">   </span><span class="kr">for</span><span class="w"> </span><span class="nv">timeStep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">       </span><span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">point</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nb">ipairs</span><span class="p">(</span><span class="nv">points</span><span class="p">)</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">            </span><span class="nv">point</span><span class="p">:</span><span class="nf">Simulate</span><span class="p">()</span><span class="w"> </span><span class="c1">-- simulation</span>
+<span class="w">       </span><span class="kr">end</span>
+<span class="w">   </span><span class="kr">end</span>
+
+<span class="w">   </span><span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">segment</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nb">ipairs</span><span class="p">(</span><span class="nv">segments</span><span class="p">)</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">  		</span><span class="nv">segment</span><span class="p">:</span><span class="nf">Simulate</span><span class="p">()</span><span class="w"> </span><span class="c1">-- simulate segments</span>
+<span class="w">   </span><span class="kr">end</span>
+
+<span class="w">   </span><span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">point</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nb">ipairs</span><span class="p">(</span><span class="nv">points</span><span class="p">)</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">		</span><span class="nv">point</span><span class="p">:</span><span class="nf">Draw</span><span class="p">()</span><span class="w"> </span><span class="c1">-- rendering on screen</span>
+<span class="w">   </span><span class="kr">end</span>
+<span class="w">	</span>
+<span class="w">   </span><span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">segment</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nb">ipairs</span><span class="p">(</span><span class="nv">segments</span><span class="p">)</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">     	</span><span class="nv">segment</span><span class="p">:</span><span class="nf">Draw</span><span class="p">()</span><span class="w"> </span><span class="c1">-- rendering on screen</span>
+<span class="w">   </span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>We use a TimeStep loop here, timesteps are used to render something multiple times in a given time frame. Here we simulate the position of the segment 6 times in a time frame!</p>
+<p>Now, lets run this!</p>
+<p><video src="134695733-7cfce62c-83ea-405c-9d60-8a021d-3f7986.mp4" controls muted loop playsinline preload="metadata"></video></p>
+<p>Amazing! The points are visible in green, you can also see the support beam. The points uniformly fall down due to our segments pulling them to keep constant distance between the points!</p>
+<p>Selecting points and moving them around on the screen is fairly simple using UserInputService, so I won't be covering that. When you implement selection of points, you'll notice a smooth and realistic movement of the box on the screen, with the act of gravitational forces on the points and the beauty of Verlet integration you get this result:</p>
+<p><video src="134695759-cb4001e1-cf47-4356-b840-19fae8-b487cf.mp4" controls muted loop playsinline preload="metadata"></video></p>
+<p>If it feels to bobbly, you can add another support beam which connects the topright corner and bottom left corner of the box:</p>
+<p><video src="134695786-230d7ca4-c2a8-4b21-bb91-557855-4c9838.mp4" controls muted loop playsinline preload="metadata"></video></p>
+<p>Looks great to me! You can play around with points and segments to create other kinds of quadrilaterals and even polygons with more or less than 4 sides!</p>
+<hr/>
+<h2 id="how-i-made-the-ragdoll">How I made the Ragdoll</h2>
+<p>I made this article to explain to you all, how I made the ragdoll I showcased towards the beginning of the tutorial along with the fundamentals of Verlet Integration. So far, you must have got the gist of how magical Verlet Integration can be.</p>
+<p>Making a ragdoll was fairly simple. I used the same Points and Segments I used to make the box above! But with just a few more points and segments to make it look like a Human Ragdoll!</p>
+<p>Firstly, something I forgot to explain above, How do OBB Collisions in Verlet Integration work? &quot;I didn't see you code them?&quot;, this is what many of you would say. But the thing is, Verlet Integration itself handles them for me! And technically fakes OBB Collisions!</p>
+<p>Here's how:</p>
+<p><img loading="lazy" src="d480643999323749376b2f2b0a53f74c2cfb6293-49b56e.png" alt="image" /></p>
+<p>When a point collides with the edges of the screen, a bounce force is applied to it. Which naturally causes a change in its position and the line segment's position! Hence, faking OBB Collisions when rendering!</p>
+<p>Now, to the next point. How exactly did I connect the points to make it look like a human? Here's a rig of all the joints (points) and bones (segments)!</p>
+<p><img loading="lazy" src="f0f22196276ea27eed19a31abe489da67aef420c-05d4ee.png" alt="image" /></p>
+<p><em>Yeah, I know they are the most perfectly straight lines ever seen.</em></p>
+<p>That's just the basic Idea of how the Rig of the Ragdoll looks behind the scenes with the Support Beams. Its a combination of quadrilaterals and free rope like limbs!</p>
+<p>Then, using UserInputService I make the points selectable and draggable! Verlet Integration is super cool and flexible that it does the job of realistic movement of the ragdoll (which isn't an active ragdoll) so smoothly with the basic algorithm that I discussed above in the article!!</p>
+<p>Here's the ragdoll in action:</p>
+<p><video src="134695893-4fef48cf-0425-4a07-b580-8e6f40-20a906.mp4" controls muted loop playsinline preload="metadata"></video></p>
+<p>If you would like to take a glimpse at the code behind this ragdoll, feel free to view it and edit it! It can be found in the placefile below:</p>
+<p><a href="upload://3pDHLrA3zazHXw4fhDFESdqG471.rbxl">Verlet Integration - Ragdoll.rbxl|attachment</a> (35.1 KB)</p>
+<hr/>
+<h2 id="conclusion">Conclusion</h2>
+<p>Not only are these ragdolls fun to control and play around but also fun to make! I would love to see your own versions/edits of the ragdolls! If you do make one or make something different with Verlet Integration! If you would like to read more about Verlet Integration and the deep mathematical equations, don't forget to check out this wikipedia page!</p>
+<p>https://en.wikipedia.org/wiki/Verlet_integration</p>
+<p>If you want to just have fun playing with the ragdoll, you can do so here:</p>
+<p>https://www.roblox.com/games/7470238300/Verlet-Integration-Ragdoll</p>
+<p>That's it from me today,
+Thanks!</p>
+
+    
+  </main>
+
+  <footer class="post-footer">
+    <a href="../../index.html#blog">&larr; All posts</a>
+  </footer>
+
+  <button class="to-top" type="button" aria-label="Back to top" title="Back to top">&uarr;</button>
+  <script>
+    // back-to-top button: shown once the grey title band has scrolled away
+    (function () {
+      var btn = document.querySelector('.to-top'), band = document.querySelector('.post-band');
+      function update() { btn.classList.toggle('show', window.scrollY > band.offsetHeight); }
+      window.addEventListener('scroll', update, { passive: true });
+      update();
+      btn.addEventListener('click', function () { window.scrollTo({ top: 0 }); });
+    })();
+    // maths: typeset every .math element with KaTeX (only loaded on posts with math: true)
+    function renderMath() {
+      document.querySelectorAll('.math').forEach(function (el) {
+        katex.render(el.textContent, el, { displayMode: el.dataset.display === '1', throwOnError: false });
+      });
+    }
+  </script>
+</body>
+</html>

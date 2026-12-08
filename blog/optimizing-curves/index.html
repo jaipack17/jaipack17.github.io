@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Template for every blog post. Edit it here, then run: python3 blog/build.py -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimizing Curves Algorithmically — Jaikaran Singh</title>
+  <meta name="description" content="Techniques for drawing curves with far fewer line segments: dropping straight runs, the Douglas-Peucker algorithm (including on loops and polygons) and the Visvalingam-Whyatt algorithm.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../blog.css">
+  <link rel="icon" href="../../images/favicon.svg" type="image/svg+xml">
+  
+</head>
+<body>
+  <header class="post-band">
+    <div class="post-band-inner">
+      <a class="back" href="../../index.html#blog">&larr; Jaikaran Singh</a>
+      <h1>Optimizing Curves Algorithmically</h1>
+      <p class="post-subtitle">A few techniques and algorithms for curve and polyline simplification</p>
+      <p class="post-meta">Jaikaran Singh &middot; January 2022 &middot; 15 min read</p>
+    </div>
+  </header>
+
+  <main class="post-body">
+    
+    <h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#overview">Overview</a></li>
+<li><a href="#eliminating-straight-lines">Eliminating Straight Lines</a></li>
+<li><a href="#douglas-peucker-algorithm">Douglas-Peucker Algorithm</a></li>
+<li><a href="#douglas-peucker-algorithm-on-loops-and-polygons">Douglas-Peucker Algorithm on Loops and Polygons</a></li>
+<li><a href="#visvalingam-whyatt-algorithm">Visvalingam-Whyatt Algorithm</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+</ul>
+<h2 id="overview">Overview</h2>
+<p>When rendering curves on the screen, we use up a lot objects to cover up the spaces between and to connect points (lying on the curve) together. Sometimes if not always, we tend to use more objects than actually necessary, this can hurt performance and take up a lot of memory. In this write-up, I cover a few methods that can help reduce memory usage when dealing with curves.</p>
+<p>The techniques I'll be sharing are very beneficial for a number of situations. These include - drawing bezier curves, splines, optimizing drawing tools, curved paths for roads, generative art, procedural animations, visualizing topological data etc. If you're dealing with such cases, stick around till the end.</p>
+<p>Firstly, to answer an important question of &quot;<strong>Why?</strong>&quot;. Let's say you create a drawing board/tool, audio visualizer or any other piece of work that requires you to render one or more curves on the screen. Maybe even update curves each frame (At 60 fps, updating them 60 times a second) or updating them every once in a while. With 'updating' I refer to the procedure of recalculating the curve and rendering it on the screen. If the curves are huge, or if there are too many curves, they are going to take up a lot of resources, especially memory. Updating them multiple times would also be a tedious task since there exist too many points on the curve to traverse through. Reducing the number of points when calculating a curve or after calculating a curve will make it easier and faster to traverse through but will also save memory. Hence the reason to why it is important to sneak in optimizations whereever possible and logical.</p>
+<h2 id="eliminating-straight-lines">Eliminating Straight Lines</h2>
+<p>Since we are calculating different points and connecting them with line segments to form curves, it is possible that some points lie on a straight line but use more line segments than required. Here's what the vague term &quot;points lie on a straight line&quot; refers to - In the image below, you can see 4 lines (in blue) passing through the points of the curve (in light red). These lines pass through multiple points on the curves.</p>
+<img loading="lazy" src="150629282-26e69b2a-8438-404c-a7bc-fd531b-e1512f.png" width="450px" />
+<p>If you are connecting each point with the point next to it, you may be using too many line segments to create the curve. It is possible in a lot of cases that some consecutively arranged points of a curve may all lie on 1 straight line i.e. this part of the curve is a straight line. So in the case of you connecting each consecutive point with a line segment, you will end up using more line segments than actually needed! If a set of consecutive points lie on the same line, can't we just connect the first and the last point in this sequence instead of connecting each point to the next? Well, yes!</p>
+<img loading="lazy" src="150629750-538e1002-53dc-428a-9068-19d4fc-d22724.png" width="550px" />
+<p>In the image above, A, B, C, D and E lie on the same line. Meaning, a line passes through all 5 of these points (marked in blue). Hence we can eliminate B, C and D and just connect AE with one line segment. Earlier we used eight line segments for this small curve, after eliminating unnecessary line segments, we create this curve with just five line segments. This isn't a very huge change, but helps a lot in certain cases and also when the curves consist of a large number of points. This technique reduces the amount of line segments you actually make use of but without having an impact on the resolution of the curve.</p>
+<p>The implementation of this algorithm is rather easy. We can do this by traversing through each point of the curve, and then searching for the next point to connect with the initial one. Suppose we are at point A, we now start the search for the point we should connect with point A. We go to point B and we find that B lies on the same line as A. Note that two consecutive points considering that either one of them is an 'initial' point will always lie on the same line. We then go to point C and we find that C lies on the same line as A and B! So, we eliminate B and set the point we should connect to A as point C. Now we go to point D and we find out that D does not lie on the same line as A and C, this means we have successfully found the point we should connect with point A, which in our case is point C. We join point A and C and then continue the process starting from point C until the end of the curve.</p>
+<p>Here's the implementation of this algorithm.</p>
+<pre class="code"><code><span class="c1">-- An array of points on the curve</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">points</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+
+<span class="kd">local</span><span class="w"> </span><span class="nv">start</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+<span class="kd">local</span><span class="w"> </span><span class="nb">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">nil</span>
+
+<span class="c1">-- Starting from the second index</span>
+<span class="kr">for</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="o">#</span><span class="nv">points</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span>
+<span class="w">     </span><span class="c1">-- If next does not exist, set next to the current point</span>
+<span class="w">     </span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nb">next</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">          </span><span class="nb">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="nv">i</span><span class="p">]</span>
+<span class="w">          </span><span class="nv">i</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">     </span><span class="kr">end</span>
+
+<span class="w">     </span><span class="kr">if</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="nv">i</span><span class="p">]</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">          </span><span class="kd">local</span><span class="w"> </span><span class="nv">line</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">next</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">start</span>
+
+<span class="w">          </span><span class="c1">-- If the current point lies on the line spanned by the vector</span>
+<span class="w">          </span><span class="kr">if</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="nv">i</span><span class="p">]:</span><span class="nf">Cross</span><span class="p">(</span><span class="nv">line</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">               </span><span class="nb">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="nv">i</span><span class="p">]</span>
+<span class="w">               </span><span class="kr">if</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="o">#</span><span class="nv">points</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">                    </span><span class="nf">DrawLineSegment</span><span class="p">(</span><span class="nv">start</span><span class="p">,</span><span class="w"> </span><span class="nb">next</span><span class="p">)</span>
+<span class="w">                    </span><span class="kr">break</span>
+<span class="w">               </span><span class="kr">end</span>
+<span class="w">          </span><span class="kr">else</span><span class="w"> </span>
+<span class="w">               </span><span class="c1">-- If not, draw the line segment, set start to next and next to nil.</span>
+<span class="w">               </span><span class="nf">DrawLineSegment</span><span class="p">(</span><span class="nv">start</span><span class="p">,</span><span class="w"> </span><span class="nb">next</span><span class="p">)</span>
+<span class="w">               </span><span class="nv">start</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">next</span>
+<span class="w">               </span><span class="nb">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">nil</span>
+<span class="w">          </span><span class="kr">end</span>
+<span class="w">     </span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>You can apply this optimization after calculating the points and during the rendering process or directly when calculating the points of the curve. It is also worth noting that it may not always be the case that the points lie <strong>exactly</strong> on the same straight line thus giving not so interesting optimization results. To counter this problem, you could check the perpendicular distance between the point and the straight line you are checking for. If the distance is less than some threshold, you could say that 'the point lies on the line'. Also take a note that the larger this threshold, the lesser the resolution of the curve. There is an edge case to the distance check. If a point is close to the line but isn't in the direction where <code>next - start</code> vector is pointing, then it's going to malform the curve. To fix this, you may want to also check the direction in which the point lies.</p>
+<img loading="lazy" width="500px" src="150632590-fc4e7fce-4a1e-4666-975b-b7fc01-feaa6c.png" />
+<p>This technique will produce different results for different kinds of curves, for some curves there may not be much of a difference but for some it may be a drastic improvement.</p>
+<h2 id="douglas-peucker-algorithm">Douglas-Peucker Algorithm</h2>
+<p>The Ramer Douglas Peucker algorithm is one of the most famous algorithms used for simplifying curves. The idea is similar to what we read above, this algorithm doesn't just look for straight lines but works to use lesser amount of line segments for the whole curve. This algorithm is pretty effecient besides a few edge cases that we saw earlier.</p>
+<img loading="lazy" width="500px" src="330px-rdp-varying-epsilon-51c7a8.gif" />
+<p>The idea is to reduce the amount of points used to draw the curve by filtering out the points we need to 'keep' for a simplified curve. First we form a line segment, this line segment is always the segment connecting the first and the last point of the curve, and lets call this line segment 'Q'. We can mark these two end-points to be kept for the simplified curve. We then define an epsilon or a small threshold. The greater this threshold, the lesser the resoluton of the curve or in other words the lesser the amount of points used for the curve. We then find the point on the curve that is the farthest from line segment Q, lets call this point A.</p>
+<p>If the distance between point A and line segment Q is less than our epsilon, discard it! If not, mark it as kept and then connect the start and end of the curve to point A. This makes the meaning of an epsilon much clearer.</p>
+<p>We then check for the farthest point from the two line segments (start-A and A-end), note that the farthest point should always lie inside the bounds of the line segment, check if the distances between the farthest points and the line segments are greater than epsilon, if yes then keep them else discard them! This recursively goes on until there are no points left to check for.</p>
+<img loading="lazy" width="500px" src="330px-douglas-peucker-animated-7b122b.gif" />
+<p>Now for the implementation, we'll recursively call a function to get the farthest point between two bounds (a line segment), compare it with the epsilon, mark it as kept (by inserting it into a table), connecting it with our end points and running these checks again and again until there are no points left to check for.</p>
+<pre class="code"><code><span class="c1">-- An array of points on the curve</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">points</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+
+<span class="c1">-- The points of the curve we need to keep after simplification i.e. the points of the simplified curve</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">simplifiedCurve</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="c1">-- Fidget around with the epsilon to get the correct results!</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">epsilon</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
+
+<span class="c1">-- a and b are the end-points of the line segment.</span>
+<span class="c1">-- Calculate the distance between line segment ab and the point</span>
+<span class="kd">local</span><span class="w"> </span><span class="kr">function</span><span class="w"> </span><span class="nf">CalculateDistance</span><span class="p">(</span><span class="nv">point</span><span class="p">:</span><span class="w"> </span><span class="py">Vector2</span><span class="p">,</span><span class="w"> </span><span class="nv">a</span><span class="p">:</span><span class="w"> </span><span class="py">Vector2</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="p">:</span><span class="w"> </span><span class="py">Vector2</span><span class="p">)</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="nv">number</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">point</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">a</span>
+<span class="w">	</span><span class="kd">local</span><span class="w"> </span><span class="nv">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">b</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">a</span><span class="p">).</span><span class="nv">Unit</span>
+<span class="w">	</span><span class="nv">p</span><span class="w"> </span><span class="o">*=</span><span class="w"> </span><span class="nv">p</span><span class="p">:</span><span class="nf">Dot</span><span class="p">(</span><span class="nv">q</span><span class="p">)</span>
+
+<span class="w">	</span><span class="kr">return</span><span class="w"> </span><span class="p">(</span><span class="nv">point</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="p">(</span><span class="nv">a</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">p</span><span class="p">)).</span><span class="nv">Magnitude</span>
+<span class="kr">end</span>
+
+<span class="c1">-- Get furthest point between a and b from the line segment connecting a and b</span>
+<span class="c1">-- a and b are the indices of the end points in the allPoints array</span>
+<span class="c1">-- Returns the index of the farthest point</span>
+<span class="kd">local</span><span class="w"> </span><span class="kr">function</span><span class="w"> </span><span class="nf">GetFarthestPoint</span><span class="p">(</span><span class="nv">allPoints</span><span class="p">,</span><span class="w"> </span><span class="nv">a</span><span class="p">:</span><span class="w"> </span><span class="py">number</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="p">:</span><span class="w"> </span><span class="py">number</span><span class="p">)</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="nv">number</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">maxDistance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">nil</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">farthestPoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">startPoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">allPoints</span><span class="p">[</span><span class="nv">a</span><span class="p">]</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">endPoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">allPoints</span><span class="p">[</span><span class="nv">b</span><span class="p">]</span>
+<span class="w">     </span>
+<span class="w">     </span><span class="kr">for</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">a</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span>
+<span class="w">          </span><span class="kd">local</span><span class="w"> </span><span class="nv">distance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">CalculateDistance</span><span class="p">(</span><span class="nv">allPoints</span><span class="p">[</span><span class="nv">i</span><span class="p">],</span><span class="w"> </span><span class="nv">startPoint</span><span class="p">,</span><span class="w"> </span><span class="nv">endPoint</span><span class="p">)</span>
+<span class="w">          </span><span class="kr">if</span><span class="w"> </span><span class="nv">maxDistance</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nv">distance</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="nv">maxDistance</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">               </span><span class="nv">farthestPoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">i</span>
+<span class="w">               </span><span class="nv">maxDistance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">distance</span>
+<span class="w">          </span><span class="kr">end</span>
+<span class="w">     </span><span class="kr">end</span>
+<span class="w">     </span>
+<span class="w">     </span><span class="kr">if</span><span class="w"> </span><span class="nv">maxDistance</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nv">epsilon</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">	  </span><span class="nv">farthestPoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">     </span><span class="kr">end</span>
+<span class="w">     </span>
+<span class="w">     </span><span class="c1">-- Returns the index of the farthest point </span>
+<span class="w">     </span><span class="c1">-- If the index is -1 then there are no points left in the bounds of a and b to check for!</span>
+<span class="w">     </span><span class="kr">return</span><span class="w"> </span><span class="nv">farthestPoint</span>
+<span class="kr">end</span>
+
+<span class="c1">-- Our recursive function for simplifying the curve</span>
+<span class="c1">-- a and b are indices of the end points of the line segment we are checking for</span>
+<span class="kd">local</span><span class="w"> </span><span class="kr">function</span><span class="w"> </span><span class="nf">DouglasPeucker</span><span class="p">(</span><span class="nv">allPoints</span><span class="p">,</span><span class="w"> </span><span class="nv">simplified</span><span class="p">,</span><span class="w"> </span><span class="nv">a</span><span class="p">:</span><span class="w"> </span><span class="py">number</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="p">:</span><span class="w"> </span><span class="py">number</span><span class="p">)</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">farthest</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">GetFarthestPoint</span><span class="p">(</span><span class="nv">allPoints</span><span class="p">,</span><span class="w"> </span><span class="nv">a</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="p">)</span>
+<span class="w">     </span>
+<span class="w">     </span><span class="c1">-- If there exists a farthest point</span>
+<span class="w">     </span><span class="kr">if</span><span class="w"> </span><span class="nv">farthest</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">          </span><span class="c1">-- Continue the process with two line segments</span>
+<span class="w">          </span><span class="nf">DouglasPeucker</span><span class="p">(</span><span class="nv">allPoints</span><span class="p">,</span><span class="w"> </span><span class="nv">simplified</span><span class="p">,</span><span class="w"> </span><span class="nv">a</span><span class="p">,</span><span class="w"> </span><span class="nv">farthest</span><span class="p">)</span>
+<span class="w">          </span><span class="nb">table.insert</span><span class="p">(</span><span class="nv">simplified</span><span class="p">,</span><span class="w"> </span><span class="nv">allPoints</span><span class="p">[</span><span class="nv">farthest</span><span class="p">])</span>
+<span class="w">          </span><span class="nf">DouglasPeucker</span><span class="p">(</span><span class="nv">allPoints</span><span class="p">,</span><span class="w"> </span><span class="nv">simplified</span><span class="p">,</span><span class="w"> </span><span class="nv">farthest</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="p">)</span>
+<span class="w">     </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="c1">-- Simplify the curve</span>
+<span class="c1">-- Keep the first and last point, then start the recursive algorithm.</span>
+<span class="nb">table.insert</span><span class="p">(</span><span class="nv">simplifiedCurve</span><span class="p">,</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="nf">DouglasPeucker</span><span class="p">(</span><span class="nv">points</span><span class="p">,</span><span class="w"> </span><span class="nv">simplifiedCurve</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="o">#</span><span class="nv">points</span><span class="p">)</span>
+<span class="nb">table.insert</span><span class="p">(</span><span class="nv">simplifiedCurve</span><span class="p">,</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="o">#</span><span class="nv">points</span><span class="p">])</span>
+
+<span class="c1">-- Draw the simplified curve</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">previous</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">nil</span>
+<span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">p</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nb">ipairs</span><span class="p">(</span><span class="nv">simplifiedCurve</span><span class="p">)</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span>
+<span class="w">     </span><span class="kr">if</span><span class="w"> </span><span class="nv">previous</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">     	  </span><span class="nf">DrawLineSegment</span><span class="p">(</span><span class="nv">p</span><span class="p">,</span><span class="w"> </span><span class="nv">previous</span><span class="p">)</span>
+<span class="w">     </span><span class="kr">else</span><span class="w"> </span>
+<span class="w">	  </span><span class="nv">previous</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">p</span><span class="w">  </span>
+<span class="w">     </span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>That is it! Douglas-Peucker is the more well known curve and polyline simplification algorithm. It is widely used, but there are some edge cases that you'll run into for different kinds of curves and polylines but they shouldn't be hard to solve. Next we'll look into loops and polygons and how you can simplify them with this algorithm.</p>
+<p><a href="https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm" target="_blank" rel="noopener">Media Sources</a></p>
+<h2 id="douglas-peucker-algorithm-on-loops-and-polygons">Douglas-Peucker Algorithm on Loops and Polygons</h2>
+<p>Lets talk about how we'd simplify loops and closed polygons with the Douglas-Peucker algorithm. The algorithm seems to work fine on polylines and curves, but to make it work for closed figures is a bit trickier. Let's say we have a closed figure, we consider the code we wrote above without any new modifications. Running the simplification algorithm on this closed figure may give you inaccurate or even incorrect results.</p>
+<p>The reason to this is because of how we select our starting points initially. Let's walk through a few examples. For the first example we arbitrarily choose two random points of the closed figure to be the starting points for our algorithm. Lets consider our closed figure to have atleast 60 points as its vertices, choosing something random like the 10th and the n-40th index will do. Run the algorithm on this closed figure and observe. Here's the result for my closed figure before and after running the algorithm. The starting points are highlighted with green.</p>
+<p><img loading="lazy" src="150668202-defcb3c4-eed1-42c4-a384-1d7c74-18cd6d.png" width="450px" /> <img loading="lazy" src="150668233-936ec60c-fa29-431d-9d30-27242a-7b904f.png" width="400px" /></p>
+<p>The algorithm was able to bring the number of line segments we use to draw the closed figure from 120 to 41, but gives an incorrect figure. Why is that so? It is because of the incorrect order of points given by the algorithm to us after the simplification of the closed figure! Well why did this happen? Since the starting points are randomly assigned, the points that are outside the bounds of the indices of these selected points are not included as a part of the closed figure by the algorithm!</p>
+<p>The start and end point of a closed figure are the same, so... how can we choose our starting points? We have a few cases that can help us. We can set the last index of the array of points to be the same as the first, consider both the points at the first and the last index as the starting points and run the algorithm. We'll notice that the algorithm works perfectly! Another method would be to consider the first point of the array and the last point of the array without ever editing or omitting the array and use these as the starting points. The point farthest to the line segment formed by these starting points will be chosen and the algorithm would work just fine.</p>
+<p>If the above methods don't seem to work as well, we have another choice! To go back to choosing random starting points or choosing the first starting point and the point farthest to it as the end point. The algorithm won't work just yet. But, we'll now divide the array of points into different arrays according to the indices of these points and run the algorithm of both arrays for simplification!</p>
+<h2 id="visvalingam-whyatt-algorithm">Visvalingam-Whyatt Algorithm</h2>
+<p>The Visvalingam-Whyatt algorithm isn't as popular as the Douglas Peucker algorithm but serves a great hand in the simplification of curves and polylines and may even be more effective than Douglas-Peucker due to the small number of edge cases it has. It's used to discard/remove any points that are not needed for the simplified curve unlike the Douglas Peucker algorithm where we look for points to keep. This algorithm has a really interesting and easy approach.</p>
+<p>It has a very simple procedure, we consider an epsilon or a threshold that's a number, just like the Douglas-Peucker algorithm. Next we iterate through the points of the curve. For every 3 consecutive points, we form a triangle. If the area of the smallest triangle is less than the epsilon, the triangle is removed by deleting the point that lies between the bounds of the other two points, this process continues until we have no triangle left with the area smaller than the epsilon. This algorithm is great for simplifying polygons, curves and polylines!</p>
+<img loading="lazy" src="150669687-8a2f21c1-56b5-4a5e-a710-d331cb-925206.png" width="500px" />
+<p>For the implementation, we simply iterate through the points, form triangles, remove the smaller triangle with the area lesser than the epsilon, over and over again until we have no triangles that have areas lesser than the epsilon. We'll be storing these triangles in an array but using a min-heap data structure will give better and faster results for finding the triangle with the smallest area out of all.</p>
+<pre class="code"><code><span class="kd">local</span><span class="w"> </span><span class="nv">points</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">epsilon</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span>
+
+<span class="c1">-- Use heron&#39;s formula to calculate area of the triangle.</span>
+<span class="kd">local</span><span class="w"> </span><span class="kr">function</span><span class="w"> </span><span class="nf">CalculateAreaOfTriangle</span><span class="p">(</span><span class="nv">a</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="p">,</span><span class="w"> </span><span class="nv">c</span><span class="p">)</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">ab</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">b</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">a</span><span class="p">).</span><span class="nv">Magnitude</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">bc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">b</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">c</span><span class="p">).</span><span class="nv">Magnitude</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">ac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">c</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">a</span><span class="p">).</span><span class="nv">Magnitude</span>
+
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">ab</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">bc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">ac</span><span class="p">)</span><span class="o">/</span><span class="mi">2</span>
+
+<span class="w">     </span><span class="kr">return</span><span class="w"> </span><span class="nb">math.sqrt</span><span class="p">(</span><span class="nv">s</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="nv">s</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">ab</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="nv">s</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">bc</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="nv">s</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">ac</span><span class="p">))</span>
+<span class="kr">end</span>
+
+<span class="kd">local</span><span class="w"> </span><span class="kr">function</span><span class="w"> </span><span class="nf">VisvalingamWhyatt</span><span class="p">(</span><span class="nv">points</span><span class="p">)</span><span class="w"> </span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">minArea</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">nil</span>
+<span class="w">     </span><span class="kd">local</span><span class="w"> </span><span class="nv">pointToRemove</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">     </span>
+<span class="w">     </span><span class="c1">-- Start traversing the points from the 3rd index to the last</span>
+<span class="w">     </span><span class="kr">for</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="o">#</span><span class="nv">points</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span>
+<span class="w">	  </span><span class="kd">local</span><span class="w"> </span><span class="nv">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="nv">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span>
+<span class="w">	  </span><span class="kd">local</span><span class="w"> </span><span class="nv">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="nv">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">	  </span><span class="kd">local</span><span class="w"> </span><span class="nv">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">points</span><span class="p">[</span><span class="nv">i</span><span class="p">]</span>
+
+<span class="w">	  </span><span class="c1">-- Caculate minimum area</span>
+<span class="w">	  </span><span class="kd">local</span><span class="w"> </span><span class="nv">area</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">CalculateAreaOfTriangle</span><span class="p">(</span><span class="nv">a</span><span class="p">,</span><span class="w"> </span><span class="nv">b</span><span class="p">,</span><span class="w"> </span><span class="nv">c</span><span class="p">)</span>
+<span class="w">	  </span><span class="kr">if</span><span class="w"> </span><span class="nv">minArea</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nv">area</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nv">minArea</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">		</span><span class="nv">minArea</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">area</span>
+<span class="w">		</span><span class="nv">pointToRemove</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">          </span><span class="kr">end</span>
+<span class="w">     </span><span class="kr">end</span>
+
+<span class="w">     </span><span class="c1">-- Check if minimum area is greater than the epsilon, if yes then stop the algorithm.</span>
+<span class="w">     </span><span class="kr">if</span><span class="w"> </span><span class="nv">minArea</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="nv">epsilon</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">	  </span><span class="nv">pointToRemove</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">     </span><span class="kr">end</span>
+<span class="w">      </span>
+<span class="w">     </span><span class="kr">if</span><span class="w"> </span><span class="nv">pointToRemove</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">	  </span><span class="nb">table.remove</span><span class="p">(</span><span class="nv">points</span><span class="p">,</span><span class="w"> </span><span class="nv">pointToRemove</span><span class="p">)</span>
+<span class="w">	  </span><span class="c1">-- If any triangles can be formed, continue the algorithm</span>
+<span class="w">	  </span><span class="kr">if</span><span class="w"> </span><span class="o">#</span><span class="nv">points</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">	       </span><span class="nf">VisvalingamWhyatt</span><span class="p">(</span><span class="nv">points</span><span class="p">)</span>
+<span class="w">       	  </span><span class="kr">end</span>
+<span class="w">     </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="nf">VisvalingamWhyatt</span><span class="p">(</span><span class="nv">points</span><span class="p">)</span>
+
+<span class="kd">local</span><span class="w"> </span><span class="nv">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">nil</span>
+<span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">p</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nb">ipairs</span><span class="p">(</span><span class="nv">points</span><span class="p">)</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span>
+<span class="w">	</span><span class="kr">if</span><span class="w"> </span><span class="nv">prev</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span>
+<span class="w">		</span><span class="nf">DrawLine</span><span class="p">(</span><span class="nv">p</span><span class="p">,</span><span class="w"> </span><span class="nv">prev</span><span class="p">,</span><span class="w"> </span><span class="nv">canvas</span><span class="p">.</span><span class="py">Drawn</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nv">Color3</span><span class="p">.</span><span class="nf">new</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<span class="w">		</span><span class="nv">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">p</span>
+<span class="w">	</span><span class="kr">else</span><span class="w"> </span>
+<span class="w">		</span><span class="nv">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">p</span>
+<span class="w">	</span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre>
+
+<p>You can once again fidget around with the epsilon for the result you desire. I find this algorithm to be better than Douglas-Peucker because of its simplicity and effectiveness. The choice is yours! Here's the algorithm in action</p>
+<img loading="lazy" src="150672264-73e6c3d3-508f-4d00-a6b0-2f8793-bd55c7.gif" width="450px" />
+<h2 id="conclusion">Conclusion</h2>
+<p>That is it for this article! It is a bit lengthy but it's worth knowing about these algorithms which will help the next time you have to generate curves. These algorithms are quite similar, all of them have the same goal, that is to simplify a curve but the procedures differ. So it is up to you on which algorithm you would want to make use of in your code. There are a few more algorithms that I haven't mentioned in this article due to them being very similar to the ones already explained. If you wish to read about more algorithms for line simplification, you'll find some great writings about Reumann–Witkam, Opheim and a few other algorithms online!</p>
+<p>Thank you for reading.</p>
+
+    
+  </main>
+
+  <footer class="post-footer">
+    <a href="../../index.html#blog">&larr; All posts</a>
+  </footer>
+
+  <button class="to-top" type="button" aria-label="Back to top" title="Back to top">&uarr;</button>
+  <script>
+    // back-to-top button: shown once the grey title band has scrolled away
+    (function () {
+      var btn = document.querySelector('.to-top'), band = document.querySelector('.post-band');
+      function update() { btn.classList.toggle('show', window.scrollY > band.offsetHeight); }
+      window.addEventListener('scroll', update, { passive: true });
+      update();
+      btn.addEventListener('click', function () { window.scrollTo({ top: 0 }); });
+    })();
+    // maths: typeset every .math element with KaTeX (only loaded on posts with math: true)
+    function renderMath() {
+      document.querySelectorAll('.math').forEach(function (el) {
+        katex.render(el.textContent, el, { displayMode: el.dataset.display === '1', throwOnError: false });
+      });
+    }
+  </script>
+</body>
+</html>

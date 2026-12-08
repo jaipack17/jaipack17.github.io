@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Template for every blog post. Edit it here, then run: python3 blog/build.py -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} — Jaikaran Singh</title>
+  <meta name="description" content="{{description}}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../blog.css">
+  <link rel="icon" href="../../images/favicon.svg" type="image/svg+xml">
+  {{katex}}
+</head>
+<body>
+  <header class="post-band">
+    <div class="post-band-inner">
+      <a class="back" href="../../index.html#blog">&larr; Jaikaran Singh</a>
+      <h1>{{title}}</h1>
+      {{subtitle}}
+      <p class="post-meta">{{meta}}</p>
+    </div>
+  </header>
+
+  <main class="post-body">
+    {{toc}}
+    {{body}}
+    {{references}}
+  </main>
+
+  <footer class="post-footer">
+    <a href="../../index.html#blog">&larr; All posts</a>
+  </footer>
+
+  <button class="to-top" type="button" aria-label="Back to top" title="Back to top">&uarr;</button>
+  <script>
+    // back-to-top button: shown once the grey title band has scrolled away
+    (function () {
+      var btn = document.querySelector('.to-top'), band = document.querySelector('.post-band');
+      function update() { btn.classList.toggle('show', window.scrollY > band.offsetHeight); }
+      window.addEventListener('scroll', update, { passive: true });
+      update();
+      btn.addEventListener('click', function () { window.scrollTo({ top: 0 }); });
+    })();
+    // maths: typeset every .math element with KaTeX (only loaded on posts with math: true)
+    function renderMath() {
+      document.querySelectorAll('.math').forEach(function (el) {
+        katex.render(el.textContent, el, { displayMode: el.dataset.display === '1', throwOnError: false });
+      });
+    }
+  </script>
+</body>
+</html>
