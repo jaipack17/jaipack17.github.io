@@ -350,7 +350,7 @@ footer {
 @media (max-width: 760px) {
   .intro-row { flex-direction: column; align-items: stretch; gap: 24px; }
   .intro-photo { flex: none; width: var(--photo-size); align-self: center; }
-  .top-links { justify-content: center; }
+  .top-links { flex-wrap: wrap; justify-content: center; gap: 10px 22px; font-size: 16px; }
 }
 
 @media (max-width: 640px) {
@@ -361,4 +361,13 @@ footer {
   .pub-thumb { flex-basis: auto; }
   .pub-thumb img { width: 100%; max-width: 280px; height: auto; aspect-ratio: 4 / 3; }
   .post-list li { flex-direction: column; gap: 0; }
+
+  /* phones */
+  .intro { padding: 16px 18px 32px; }
+  .intro-text h1 { font-size: 32px; }
+  .intro-text p { text-align: left; }
+  .home section, .home footer { padding: 0 18px; }
+  .home section > h2 { font-size: 26px; flex-wrap: wrap; row-gap: 6px; }
+  h2 .section-note { order: 2; flex-basis: 100%; }      /* "* denotes equal contribution" goes under the heading */
+  .demo figcaption { font-size: 13px; }
 }

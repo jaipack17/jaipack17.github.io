@@ -239,7 +239,7 @@ def build_post(folder, template):
         'meta': meta_line,
         'katex': katex,
         'url': f"{SITE_URL}/blog/{meta['slug']}/",
-        'image': f"{SITE_URL}/blog/{meta['slug']}/{meta['thumbnail']}" if meta.get('thumbnail') else f'{SITE_URL}/images/og-card.png',
+        'image': f"{SITE_URL}/blog/{meta['slug']}/{meta['thumbnail']}" if meta.get('thumbnail') else f'{SITE_URL}/images/avatar.jpg',
         'toc': contents(body) if meta.get('toc') else '',
         'body': body,
         'references': refs,
